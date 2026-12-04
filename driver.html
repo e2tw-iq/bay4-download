@@ -1,0 +1,217 @@
+<!doctype html>
+<html lang="ar" dir="rtl" translate="no">
+<head>
+<meta charset="utf-8">
+<meta name="google" content="notranslate">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#0B5D4B">
+<title>Bay4 · السايق</title>
+<link rel="icon" href="icon.svg">
+<link rel="manifest" href="driver.webmanifest">
+<link rel="apple-touch-icon" href="icon-192.png">
+<style>
+:root{--brand:#0B5D4B;--soft:#E3F1EC;--bg:#F4F7F5;--ink:#10231E;--mut:#4F635C;--line:#DCE5E1;--ok:#155E3B;--okbg:#DDF2E6;--warn:#7A4F00;--warnbg:#FFF6E0;--bad:#B42318;--badbg:#FDECEA}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 'Segoe UI',Tahoma,system-ui,sans-serif;padding-bottom:30px}
+header{position:sticky;top:0;z-index:5;background:var(--brand);color:#fff;padding:12px 16px;display:flex;align-items:center;gap:10px}
+header b{font-size:18px}header small{display:block;opacity:.85;font-size:13px}
+.grow{flex:1}
+.net{font-size:12px;padding:3px 10px;border-radius:99px;background:rgba(255,255,255,.18)}
+.net.off{background:#B42318}
+.sum{display:flex;gap:8px;padding:12px 12px 0}
+.sum div{flex:1;background:#fff;border:1px solid var(--line);border-radius:14px;padding:10px;text-align:center}
+.sum span{display:block;color:var(--mut);font-size:13px}.sum b{font-size:20px}
+h2{font-size:15px;color:var(--mut);margin:18px 16px 8px}
+.card{background:#fff;border:1px solid var(--line);border-radius:16px;margin:0 12px 12px;padding:14px;box-shadow:0 1px 2px rgba(0,0,0,.04)}
+.card.new{border:2px solid #F2B33D}
+.top{display:flex;align-items:center;gap:8px;margin-bottom:8px}
+.no{font-size:22px;font-weight:800}
+.chip{font-size:13px;font-weight:700;padding:3px 10px;border-radius:99px;background:var(--bg);color:var(--mut)}
+.chip.new{background:var(--warnbg);color:var(--warn)}.chip.picked{background:var(--soft);color:var(--brand)}.chip.done{background:var(--okbg);color:var(--ok)}
+.row{display:flex;gap:6px;margin:3px 0}.row span:first-child{color:var(--mut);min-width:64px}
+.items{background:var(--bg);border-radius:10px;padding:8px 10px;margin:8px 0;font-size:15px}
+.items small{color:var(--mut)}
+.money{display:flex;justify-content:space-between;align-items:center;font-size:18px;margin-top:6px}
+.money b{font-size:24px}
+.acts{display:flex;gap:8px;margin-top:12px;flex-wrap:wrap}
+.btn{flex:1;min-width:110px;height:50px;border:0;border-radius:12px;background:var(--brand);color:#fff;font-size:16px;font-weight:700;text-decoration:none;display:flex;align-items:center;justify-content:center;gap:6px}
+.btn.ghost{background:var(--soft);color:var(--brand)}
+.btn.wa{background:#1FA855}
+.btn:disabled{opacity:.5}
+.empty{text-align:center;color:var(--mut);padding:40px 20px}
+.msg{margin:40px 20px;text-align:center;font-size:18px}
+.toast{position:fixed;bottom:20px;right:16px;left:16px;background:var(--ink);color:#fff;padding:12px 16px;border-radius:12px;text-align:center;z-index:9}
+.done-list .card{padding:10px 14px;opacity:.85}
+.setup{margin:12px;display:grid;gap:8px}
+.setup .btn{min-width:0}
+.btn.tg{background:#229ED9}
+.btn.gold{background:#F2B33D;color:#3A2A00}
+.shift{margin:12px;padding:12px 14px;border-radius:16px;background:#fff;border:1px solid var(--line);display:flex;align-items:center;gap:10px}
+.shift.on{border:2px solid var(--ok);background:var(--okbg)}.shift .grow small{display:block;color:var(--mut);font-size:13px}
+.shift .btn{flex:0 0 auto;min-width:120px;height:44px}
+.owe{background:var(--warnbg);color:var(--warn);border-radius:10px;padding:6px 10px;margin-top:8px;font-weight:700}
+</style>
+</head>
+<body>
+<header><div><b id="title">Bay4</b><small id="sub">صفحة السايق</small></div><span class="grow"></span><span id="net" class="net">…</span></header>
+<div id="app"></div>
+<div id="toast" class="toast" hidden></div>
+<script>
+'use strict';
+/* صفحة السايق: تقرأ طلباته من Firebase كل 5 ثواني، ويعلّم «استلمت» و«وصّلت» فيوصل للكاشير */
+/* الرابط: #مفتاح_المطعم.رمز_السايق — كل مطعم بياناته بمكان خاص بيه (الروابط القديمة #رمز_السايق تبقى تشتغل) */
+const LEGACY = 'f9b9ce92eb3a3e9091dfaeca';
+let H = (location.hash || '').replace('#', '').trim(), T = '', K = '';
+let mm = H.match(/^([0-9a-f]{24})\.([0-9a-f]{20})$/);
+if (mm) { K = mm[1]; T = mm[2]; } else if (/^[0-9a-f]{20}$/.test(H)) { K = LEGACY; T = H; }
+/* بعد التثبيت على الشاشة يفتح بلا الرمز، فنحفظه */
+try { if (T) { localStorage.setItem('bay4drv:t', T); localStorage.setItem('bay4drv:k', K); } else { T = localStorage.getItem('bay4drv:t') || ''; K = localStorage.getItem('bay4drv:k') || LEGACY; } } catch (e) { }
+if (!/^[0-9a-f]{24}$/.test(K)) K = LEGACY;
+const BASE = 'https://bay4-pos-default-rtdb.europe-west1.firebasedatabase.app/r/' + K + '/dr/';   /* Firebase الجديد: كل مطعم بمكانه */
+let META = {}, swReg = null, instEv = null;
+if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').then(r => { swReg = r; }).catch(() => { });
+window.addEventListener('beforeinstallprompt', e => { e.preventDefault(); instEv = e; render([]); });
+const $ = s => document.querySelector(s);
+const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const fmt = n => (Number(n) || 0).toLocaleString('en-US');
+const hm = t => { const d = new Date(t); return String(d.getHours()).padStart(2, '0') + ':' + String(d.getMinutes()).padStart(2, '0'); };
+const ST = { new: 'جديد', picked: 'استلمته', done: 'وصّلته ✅' };
+let data = {}, seen = null, busy = false;
+try { seen = JSON.parse(localStorage.getItem('bay4drv:seen:' + T) || 'null'); } catch (e) { }
+
+function toast(m) { const t = $('#toast'); t.textContent = m; t.hidden = false; clearTimeout(toast._t); toast._t = setTimeout(() => t.hidden = true, 3000); }
+function ding() {
+  try { const a = new (window.AudioContext || window.webkitAudioContext)(), o = a.createOscillator(), g = a.createGain(); o.frequency.value = 880; o.connect(g); g.connect(a.destination); g.gain.setValueAtTime(.3, a.currentTime); g.gain.exponentialRampToValueAtTime(.001, a.currentTime + .6); o.start(); o.stop(a.currentTime + .6); } catch (e) { }
+  try { navigator.vibrate && navigator.vibrate([300, 150, 300]); } catch (e) { }
+}
+async function load() {
+  try {
+    const r = await fetch(BASE + T + '.json', { cache: 'no-store' }); if (!r.ok) throw 0;
+    data = (await r.json()) || {}; META = data._meta || {}; delete data._meta; delete data._loc;
+    if (!META.n) {                                   /* رمز قديم (السايق انمسح أو تغيّر رابطه) */
+      $('#net').className = 'net off'; $('#net').textContent = 'رابط قديم';
+      $('#app').innerHTML = '<div class="msg">⚠️ هذا الرابط قديم أو انلغى.<br><br>افتح <b>رابطك الجديد</b> اللي دزّه الكاشير بالواتساب، ومن نفس الصفحة ثبّتها على الشاشة.</div>'; return;
+    } $('#net').className = 'net'; $('#net').textContent = 'متصل';
+    const ids = Object.keys(data);
+    if (seen === null) seen = ids;                                   /* أول فتح: ما نرن على القديم */
+    const fresh = ids.filter(id => seen.indexOf(id) < 0 && data[id].st !== 'done');
+    if (fresh.length) { ding(); toast('طلب جديد 🛵'); notify(fresh.map(id => data[id])); }
+    seen = ids; try { localStorage.setItem('bay4drv:seen:' + T, JSON.stringify(seen)); } catch (e) { }
+    render(fresh);
+  } catch (e) { $('#net').className = 'net off'; $('#net').textContent = 'بلا إنترنت'; if (!Object.keys(data).length) render([]); }
+}
+function notify(list) {
+  if (!('Notification' in window) || Notification.permission !== 'granted') return;
+  const o = list[0], body = list.length > 1 ? list.length + ' طلبات جديدة' : '#' + o.no + (o.area ? ' · ' + o.area : '') + ' · ' + fmt(o.total);
+  const opt = { body, icon: 'icon-192.png', badge: 'icon-192.png', tag: 'bay4-' + o.no, renotify: true, vibrate: [300, 150, 300] };
+  try { if (swReg) swReg.showNotification('🛵 طلب جديد', opt); else new Notification('🛵 طلب جديد', opt); } catch (e) { }
+}
+/* ───── الدوام والموقع: لمن «أنا بالدوام» الموقع يوصل للكاشير حتى يعرف منو بالمطعم ومنو راجع ───── */
+let ON = false, WATCH = null, LAST = null, SENT = 0, WAKE = null, GPSERR = '';
+try { ON = localStorage.getItem('bay4drv:on:' + T) === '1'; } catch (e) { }
+function km(a, b) { const R = 6371, r = x => x * Math.PI / 180, dLa = r(b.lat - a.lat), dLn = r(b.lng - a.lng); const h = Math.sin(dLa / 2) ** 2 + Math.cos(r(a.lat)) * Math.cos(r(b.lat)) * Math.sin(dLn / 2) ** 2; return 2 * R * Math.asin(Math.sqrt(h)); }
+async function putLoc(extra) { try { await fetch(BASE + T + '/_loc.json', { method: 'PUT', body: JSON.stringify(Object.assign({ on: ON, at: Date.now() }, LAST ? { lat: LAST.lat, lng: LAST.lng, acc: LAST.acc } : {}, extra || {})) }); SENT = Date.now(); } catch (e) { } }
+async function wake() { try { if (ON && 'wakeLock' in navigator && !WAKE) { WAKE = await navigator.wakeLock.request('screen'); WAKE.addEventListener('release', () => { WAKE = null; }); } } catch (e) { } }
+function startGps() {
+  if (!('geolocation' in navigator)) { GPSERR = 'هذا الموبايل ما يدعم الموقع'; return; }
+  if (WATCH !== null) return;
+  WATCH = navigator.geolocation.watchPosition(p => {
+    const n = { lat: p.coords.latitude, lng: p.coords.longitude, acc: Math.round(p.coords.accuracy) }, moved = !LAST || km(LAST, n) > 0.05;
+    LAST = n; GPSERR = '';
+    if (moved || Date.now() - SENT > 30000) putLoc();
+    if ($('#shiftSub')) $('#shiftSub').textContent = locText();
+  }, e => { GPSERR = e.code === 1 ? 'الموقع ممنوع — اسمح للصفحة بالموقع من إعدادات المتصفح' : 'ما يلگه الموقع — شغّل GPS'; render([]); }, { enableHighAccuracy: true, maximumAge: 15000, timeout: 30000 });
+}
+function stopGps() { if (WATCH !== null) { try { navigator.geolocation.clearWatch(WATCH); } catch (e) { } WATCH = null; } try { WAKE && WAKE.release(); } catch (e) { } WAKE = null; }
+function setShift(v) {
+  ON = v; try { localStorage.setItem('bay4drv:on:' + T, v ? '1' : '0'); } catch (e) { }
+  if (v) { startGps(); wake(); toast('بالدوام ✅ خلّي هذي الصفحة مفتوحة'); } else { stopGps(); toast('طلعت من الدوام'); }
+  putLoc(); render([]);
+}
+function locText() {
+  if (!ON) return 'لمن تبدي شغل دوس «أنا بالدوام» — الكاشير يعرف إنك متوفر';
+  if (GPSERR) return '⚠️ ' + GPSERR;
+  if (!LAST) return 'يدوّر على موقعك…';
+  const L = META.loc; if (!L) return '📍 موقعك يوصل للكاشير ✓';
+  const d = km(L, LAST); return d <= (META.km || 1) ? '📍 أنت بالمطعم ✓' : '📍 تبعد عن المطعم ' + d.toFixed(1) + ' كم';
+}
+function shiftBox() {
+  return `<div class="shift ${ON ? 'on' : ''}"><div class="grow"><b>${ON ? '🟢 بالدوام' : '⚪ مو بالدوام'}</b><small id="shiftSub">${esc(locText())}</small></div><button class="btn ${ON ? 'ghost' : ''}" id="shiftBtn">${ON ? 'طلعت من الدوام' : 'أنا بالدوام'}</button></div>`;
+}
+function oweLine(o) {                     /* «يدفع لمن يستلم»: شكد يسلّم للمطعم عن هذا الطلب */
+  const P = META.pay || {}; if (P.settle !== 'now' || o.st !== 'new') return '';
+  const share = P.mode === 'fee' ? (+o.fee || 0) : P.mode === 'fixed' ? (+P.amt || 0) : 0, owe = (o.pay === 'card' ? 0 : (+o.total || 0)) - share;
+  return owe > 0 ? `<div class="owe">ادفع للكاشير لمن تستلم: ${fmt(owe)}</div>` : owe < 0 ? `<div class="owe">الكاشير ينطيك: ${fmt(-owe)}</div>` : '';
+}
+document.addEventListener('visibilitychange', () => { if (!document.hidden && ON) { wake(); putLoc(); } });
+setInterval(() => { if (ON && Date.now() - SENT > 60000) putLoc(); }, 30000);    /* نبضة كل دقيقة حتى لو واكف */
+
+function setupBox() {
+  const btns = [];
+  /* إشعارات بصوت واهتزاز حتى لو الصفحة مسكّرة: تطبيق ntfy المجاني (تلغرام محجوب) */
+  let nt = ''; try { nt = localStorage.getItem('bay4drv:ntfy:' + T) || ''; } catch (e) { }
+  if (nt !== 'ok') btns.push(`<div class="card" style="margin:0"><b>🔔 حتى يجيك صوت واهتزاز وكت يجيك طلب — حتى لو الصفحة مسكّرة:</b>
+      <div style="color:var(--ink);font-size:15px;margin:8px 0;line-height:1.9">مرة وحدة بس:<br>
+        ① دوس <b>«نزّل ntfy»</b> ← لمن ينزل دوس عليه ← <b>تثبيت</b> (إذا سألك اسمح بالتثبيت من هذا المصدر)<br>
+        ② ارجع هنا ودوس <b>«اشترك»</b> ← بالتطبيق فعّل <b dir="ltr">Instant delivery</b> ← <b dir="ltr">Subscribe</b></div>
+      <div class="acts" style="margin-top:6px"><a class="btn ghost" href="https://illustrious-sundae-0eeedf.netlify.app/ntfy.apk.apk">① نزّل ntfy</a><a class="btn" href="intent://ntfy.sh/bay4-${esc(T)}#Intent;scheme=ntfy;package=io.heckel.ntfy;end">② اشترك</a></div>
+      <div style="color:var(--mut);font-size:13px;margin-top:6px">إذا نزل وما طلع «تثبيت»: افتح <b>مدير الملفات</b> ← <b>التنزيلات</b> ← دوس <b>ntfy.apk</b>.</div>
+      <div style="background:var(--bg);border-radius:10px;padding:8px 10px;margin-top:8px;font-size:14px">إذا «اشترك» ما فتح التطبيق: انسخ اسم قناتك ← افتح <b>ntfy</b> ← زر <b>+</b> ← الصق الاسم ← فعّل Instant delivery ← <b>Subscribe</b>
+        <div class="acts" style="margin-top:6px"><b dir="ltr" style="flex:2;align-self:center;font-size:13px;word-break:break-all">bay4-${esc(T)}</b><button class="btn ghost" id="ntCopy" style="min-width:0;flex:1">📋 نسخ</button></div></div>
+      <button class="btn ghost" id="ntOk" style="margin-top:8px;width:100%">✅ خلصت — صار يجيني الإشعار</button></div>`);
+  if ('Notification' in window && Notification.permission === 'default') btns.push('<button class="btn ghost" id="nOn">السماح بالتنبيهات على هذا الموبايل</button>');
+  if (instEv) btns.push('<button class="btn gold" id="inst">📲 ثبّت الصفحة على الشاشة</button>');
+  return btns.length ? '<div class="setup">' + btns.join('') + '</div>' : '';
+}
+function card(id, o, isNew) {
+  const items = (o.items || []).map(i => `<div>• ${esc(i.n)}${i.q > 1 ? ' × ' + i.q : ''}${i.nt ? ' <small>(' + esc(i.nt) + ')</small>' : ''}</div>`).join('');
+  const tel = o.ph ? '0' + o.ph : '';
+  return `<div class="card ${isNew ? 'new' : ''}">
+    <div class="top"><span class="no">#${o.no}</span><span class="chip ${o.st}">${ST[o.st] || ''}</span><span class="grow"></span><span style="color:var(--mut)">${hm(o.at)}</span></div>
+    ${o.nm ? `<div class="row"><span>الزبون</span><b>${esc(o.nm)}</b></div>` : ''}
+    ${tel ? `<div class="row"><span>الهاتف</span><b dir="ltr">${esc(tel)}</b></div>` : ''}
+    ${o.wa ? `<div class="row"><span>واتساب</span><b dir="ltr">${esc(o.wa)}</b></div>` : ''}
+    ${o.area ? `<div class="row"><span>المنطقة</span><b>${esc(o.area)}</b></div>` : ''}
+    ${o.addr ? `<div class="row"><span>العنوان</span><span>${esc(o.addr)}</span></div>` : ''}
+    <div class="items">${items}${o.note ? `<div style="margin-top:4px"><small>ملاحظة: ${esc(o.note)}</small></div>` : ''}</div>
+    <div class="money"><span>${o.pay === 'card' ? 'مدفوع بالبطاقة' : 'استلم من الزبون'}</span><b>${o.pay === 'card' ? '—' : fmt(o.total)}</b></div>
+    ${o.fee ? `<div style="color:var(--mut);font-size:14px">منها أجرة التوصيل ${fmt(o.fee)}</div>` : ''}
+    ${oweLine(o)}
+    <div class="acts">
+      ${tel ? `<a class="btn ghost" href="tel:${esc(tel)}">📞 اتصال</a><a class="btn wa" href="https://wa.me/964${esc(o.ph)}" target="_blank" rel="noopener">واتساب</a>` : ''}
+    </div>
+    <div class="acts">
+      ${o.st === 'new' ? `<button class="btn" data-st="picked" data-id="${esc(id)}">استلمت الطلب</button>` : ''}
+      ${o.st === 'picked' ? `<button class="btn" data-st="done" data-id="${esc(id)}">وصّلت الطلب ✅</button>` : ''}
+    </div></div>`;
+}
+function render(fresh) {
+  const ids = Object.keys(data).sort((a, b) => data[a].at - data[b].at), any = ids.length ? data[ids[0]] : null;
+  const nm = META.n || (any && any.drv) || '', rs = META.res || (any && any.res) || 'Bay4';
+  if (nm) { $('#title').textContent = rs; $('#sub').textContent = 'السايق: ' + nm; document.title = nm + ' · ' + rs; }
+  const open = ids.filter(id => data[id].st !== 'done'), done = ids.filter(id => data[id].st === 'done').reverse();
+  const coll = done.reduce((s, id) => s + (data[id].pay === 'card' ? 0 : (+data[id].total || 0)), 0), fees = done.reduce((s, id) => s + (+data[id].fee || 0), 0);
+  $('#app').innerHTML = shiftBox() + setupBox() + `<div class="sum"><div><span>بانتظارك</span><b>${open.length}</b></div><div><span>وصّلت</span><b>${done.length}</b></div><div><span>استلمت فلوس</span><b>${fmt(coll)}</b></div></div>
+    <h2>الطلبات الحالية</h2>${open.map(id => card(id, data[id], fresh.indexOf(id) >= 0)).join('') || '<div class="empty">ما عندك طلبات هسه 👌</div>'}
+    ${done.length ? `<h2>وصّلتها (${done.length}) · أجور ${fmt(fees)}</h2><div class="done-list">${done.map(id => `<div class="card"><div class="top"><span class="no" style="font-size:17px">#${data[id].no}</span><span>${esc(data[id].area || '')}</span><span class="grow"></span><b>${fmt(data[id].total)}</b></div></div>`).join('')}</div>` : ''}`;
+  document.querySelectorAll('[data-st]').forEach(b => b.onclick = () => setSt(b.dataset.id, b.dataset.st, b));
+  if ($('#shiftBtn')) $('#shiftBtn').onclick = () => setShift(!ON);
+  if ($('#ntCopy')) $('#ntCopy').onclick = async () => { const t = 'bay4-' + T; try { await navigator.clipboard.writeText(t); toast('انسخ ✓ — هسه افتح ntfy والصقه'); } catch (e) { prompt('انسخ هذا الاسم:', t); } };
+  if ($('#ntOk')) $('#ntOk').onclick = () => { try { localStorage.setItem('bay4drv:ntfy:' + T, 'ok'); } catch (e) { } render([]); };
+  if ($('#nOn')) $('#nOn').onclick = () => Notification.requestPermission().then(() => render([]));
+  if ($('#inst')) $('#inst').onclick = async () => { instEv.prompt(); try { await instEv.userChoice; } catch (e) { } instEv = null; render([]); };
+}
+async function setSt(id, st, b) {
+  if (busy) return;
+  busy = true; b.disabled = true;
+  try {
+    const r = await fetch(BASE + T + '/' + encodeURIComponent(id) + '.json', { method: 'PATCH', body: JSON.stringify({ st, stAt: Date.now() }) });
+    if (!r.ok) throw 0; data[id].st = st; render([]); toast(st === 'done' ? 'تمام ✅ وصل للكاشير' : 'تمام — بالتوفيق 🛵');
+  } catch (e) { toast('ما انبعث — تأكد من الإنترنت وأعد'); b.disabled = false; }
+  busy = false;
+}
+if (!/^[0-9a-f]{20}$/.test(T)) $('#app').innerHTML = '<div class="msg">الرابط ناقص.<br>اطلب من الكاشير يبعثلك رابطك من جديد.</div>';
+else { if (ON) { startGps(); wake(); } load(); setInterval(() => { if (!document.hidden) load(); }, 15000); document.addEventListener('visibilitychange', () => { if (!document.hidden) load(); }); }
+</script>
+</body>
+</html>
